@@ -135,6 +135,15 @@ tr.tot td{border-top:2px solid var(--ln);border-bottom:0;background:var(--sf2)}
 .prev{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 10px}
 .pv{position:relative}.pv img{width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--ln)}
 .pv button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:var(--dn);color:#fff;cursor:pointer;line-height:1;padding:0}
+#dlgG{max-width:960px;width:96%;padding:12px}
+.gstage{position:relative;display:flex;align-items:center;justify-content:center;background:var(--sf2);border-radius:8px;min-height:200px;touch-action:pan-y}
+.gstage img{max-width:100%;max-height:62vh;display:block}
+.gnav{position:absolute;top:50%;transform:translateY(-50%);width:40px;height:56px;border:0;border-radius:8px;background:rgba(0,0,0,.45);color:#fff;font-size:26px;cursor:pointer;padding:0}
+.gnav.l{left:8px}.gnav.r{right:8px}
+.gcap{margin:10px 2px 0}.gcap b{display:block;font-size:15px}.gcap span{color:var(--mut);font-size:13px;overflow-wrap:anywhere}
+.gstrip{display:flex;gap:6px;overflow-x:auto;margin-top:10px;padding-bottom:4px}
+.gstrip img{width:56px;height:56px;object-fit:cover;border-radius:6px;border:2px solid transparent;cursor:pointer;flex:none}
+.gstrip img.on{border-color:var(--ac)}
 </style>
 </head>
 <body>
@@ -145,6 +154,7 @@ tr.tot td{border-top:2px solid var(--ln);border-bottom:0;background:var(--sf2)}
     <span class="pill"><span class="dot" id="dot"></span><span id="stat">Mode lokal</span></span>
     <button class="btn" id="bRefresh">Muat ulang</button>
     <button class="btn" id="bCsv">Ekspor CSV</button>
+    <button class="btn" id="bGal">Galeri</button>
     <button class="btn adm-only" id="bSet">Pengaturan</button>
     <button class="btn" id="bLogin">Masuk admin</button>
   </div>
@@ -238,6 +248,12 @@ tr.tot td{border-top:2px solid var(--ln);border-bottom:0;background:var(--sf2)}
     </div>
   </form>
 </dialog>
+<dialog id="dlgG">
+  <div class="fxh" style="margin-bottom:8px"><h2 style="margin:0;font-size:15px">Galeri gambar <span class="sub" id="gCnt"></span></h2><button class="btn" id="bGalX" type="button">Tutup</button></div>
+  <div class="gstage"><button class="gnav l" id="gPrev" type="button" aria-label="Sebelumnya">‹</button><img id="gImg" alt="Lampiran"><button class="gnav r" id="gNext" type="button" aria-label="Berikutnya">›</button></div>
+  <div class="gcap"><b id="gWhen"></b><span id="gInfo"></span> <a id="gA" target="_blank" rel="noopener" class="hint">Buka ukuran asli</a></div>
+  <div class="gstrip" id="gStrip"></div>
+</dialog>
 <dialog id="dlgI" style="max-width:96vw;padding:8px">
   <img id="big" alt="Lampiran" style="max-width:100%;max-height:78vh;display:block;margin:auto">
   <div style="text-align:right;margin-top:8px"><a id="bigA" target="_blank" rel="noopener" class="hint" style="margin-right:12px">Buka ukuran asli</a><button class="btn" id="bBigX" type="button">Tutup</button></div>
@@ -274,7 +290,7 @@ function normDate(v){
 }
 function clean(rows){
   const ok=[];let bad=0;
-  (rows||[]).forEach(t=>{t.date=normDate(t.date);t.pnl=Number(t.pnl)||0;t.fee=Number(t.fee)||0;t.wd=Number(t.wd)||0;t.images=Array.isArray(t.images)?t.images:[];t.symbol=String(t.symbol??'');
+  (rows||[]).forEach(t=>{t.date=normDate(t.date);t.pnl=Number(t.pnl)||0;t.fee=Number(t.fee)||0;t.wd=Number(t.wd)||0;t.created=String(t.created||'');t.images=Array.isArray(t.images)?t.images:[];t.symbol=String(t.symbol??'');
     /^\d{4}-\d{2}-\d{2}$/.test(t.date)?ok.push(t):bad++});
   if(bad)banner('warn',bad+' baris di spreadsheet dilewati karena format tanggalnya tidak dikenali. Gunakan format yyyy-mm-dd.');
   return ok
@@ -322,8 +338,8 @@ async function post(body){
   const j=await parse(r);if(!j.ok)throw new Error(j.error);return j
 }
 async function addTrade(t){
-  if(!API){t.id=Math.random().toString(36).slice(2,10);T.push(t);if(!LS.set('tj_local',JSON.stringify(T)))throw new Error('browser memblokir penyimpanan lokal');return}
-  const j=await post({action:'add',trade:t});t.id=j.id;T.push(t)
+  if(!API){t.id=Math.random().toString(36).slice(2,10);t.created=new Date().toISOString();T.push(t);if(!LS.set('tj_local',JSON.stringify(T)))throw new Error('browser memblokir penyimpanan lokal');return}
+  const j=await post({action:'add',trade:t});t.id=j.id;t.created=new Date().toISOString();T.push(t)
 }
 async function delTrade(id){
   if(!API){T=T.filter(t=>t.id!==id);LS.set('tj_local',JSON.stringify(T));return}
@@ -456,6 +472,27 @@ $('#tb').addEventListener('click',e=>{const el=e.target;if(el.tagName!=='IMG'||e
   const t=T.find(x=>x.id===el.dataset.t),id=t&&t.images[+el.dataset.i];if(!id)return;
   $('#big').src=imgSrc(id,1600);$('#bigA').href=imgFull(id);$('#dlgI').showModal()});
 $('#bBigX').onclick=()=>$('#dlgI').close();
+
+/* ---------- Galeri ---------- */
+let GAL=[],GI=0;
+const upTs=t=>{const d=new Date(t.created);return isNaN(d)?new Date(t.date+'T00:00:00').getTime():d.getTime()};
+function galWhen(t){const d=new Date(t.created),ok=!isNaN(d),dd=ok?d:new Date(t.date+'T00:00:00');
+  const day=dd.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  return ok?'Diunggah '+day+' · '+d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):day}
+function showGal(n){if(!GAL.length)return;GI=(n+GAL.length)%GAL.length;const g=GAL[GI],t=g.t;
+  $('#gImg').src=imgSrc(g.id,1600);$('#gA').href=imgFull(g.id);$('#gWhen').textContent=galWhen(t);
+  $('#gInfo').textContent=t.symbol+' · transaksi '+t.date+' · '+(isWd(t)?'WD '+fmt(+t.wd):'Net '+fmt(net(t)))+(t.note?' · '+t.note:'');
+  $('#gCnt').textContent='('+(GI+1)+' / '+GAL.length+')';
+  $('#gStrip').innerHTML=GAL.map((x,i)=>`<img src="${esc(imgSrc(x.id,200))}" data-n="${i}" class="${i===GI?'on':''}" alt="Gambar ${i+1}" loading="lazy">`).join('');
+  const on=$('#gStrip .on');if(on&&on.scrollIntoView)on.scrollIntoView({inline:'center',block:'nearest'})}
+$('#bGal').onclick=()=>{GAL=[];T.forEach(t=>(t.images||[]).forEach(id=>GAL.push({id,t})));
+  if(!GAL.length)return toast('Belum ada gambar yang diunggah');
+  GAL.sort((a,b)=>upTs(b.t)-upTs(a.t));showGal(0);$('#dlgG').showModal()};
+$('#gPrev').onclick=()=>showGal(GI-1);$('#gNext').onclick=()=>showGal(GI+1);$('#bGalX').onclick=()=>$('#dlgG').close();
+$('#gStrip').onclick=e=>{const n=e.target.dataset?.n;if(n!==undefined)showGal(+n)};
+$('#dlgG').addEventListener('keydown',e=>{if(e.key==='ArrowLeft')showGal(GI-1);if(e.key==='ArrowRight')showGal(GI+1)});
+let gx=null;$('.gstage').addEventListener('touchstart',e=>{gx=e.touches[0].clientX},{passive:true});
+$('.gstage').addEventListener('touchend',e=>{if(gx===null)return;const dx=e.changedTouches[0].clientX-gx;gx=null;if(Math.abs(dx)>50)showGal(GI+(dx<0?1:-1))},{passive:true});
 
 /* ---------- Events ---------- */
 $('#date').value=new Date().toISOString().slice(0,10);
