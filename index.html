@@ -87,6 +87,11 @@ dialog{border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:
       <div class="row"><label>Jenis<select id="cType"><option value="Deposit">Deposit</option><option value="Penarikan">Penarikan</option></select></label><label>Jumlah (USD)<input type="number" step="any" min="0" id="cAmt" required></label></div>
       <div class="row"><label>Tanggal<input type="date" id="cDate" required></label><label>Catatan<input id="cNote"></label></div>
       <button class="btn pri" style="width:100%">Simpan</button></form>
+    <form class="card" id="fN"><h2>Pengaturan nisbah bagi hasil</h2>
+      <label>Pilihan porsi (depositor : trader)<select id="nPre"><option value="20">80 : 20</option><option value="30">70 : 30</option><option value="40">60 : 40</option><option value="50">50 : 50</option><option value="">Kustom…</option></select></label>
+      <label>Porsi trader (%)<input type="number" id="nTr" min="0" max="90" step="0.01" required></label>
+      <div class="s" id="nInfo" style="margin-bottom:8px"></div><button class="btn pri" style="width:100%">Terapkan nisbah</button>
+      <div class="s" style="margin-top:8px">Berlaku mulai hari ini. Laba yang masih berjalan dibukukan dulu dengan nisbah lama, jadi hak yang sudah terjadi tidak berubah.</div></form>
     <form class="card" id="fM"><h2>Tambah member</h2><label>Nama member<input id="mName" required></label>
       <button class="btn pri" style="width:100%">Buat member &amp; kode akses</button><div class="s" style="margin-top:8px">Kode akses 6 karakter dibuat otomatis. Berikan ke member agar bisa melihat portofolionya.</div></form>
   </div>
@@ -114,6 +119,7 @@ const store={get:k=>{try{return sessionStorage.getItem(k)||''}catch(e){return ''
 let AUTH=store.get('tj_auth'),P=null,R={role:'none'},FX=0;
 const fmt=(n,d=2)=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const idr=v=>(v<0?'-':'')+'Rp '+Math.abs(Math.round(v)).toLocaleString('id-ID');
+const pc=x=>+(x*100).toFixed(2);
 const sg=n=>n>0.004?'up':n<-0.004?'dn':'';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const today=()=>new Date().toISOString().slice(0,10);
@@ -132,7 +138,7 @@ const refresh=load;
 let FXT=0,FXE='';
 const kursCard=()=>`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="l">Kurs USD / IDR</div><button class="mini" id="bFx" type="button">↻ Perbarui</button></div><div class="v">${FX?idr(FX):'-'}</div><div class="s">${FX?'1 USD · otomatis · '+new Date(FXT).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):(FXE||'Memuat kurs…')}</div></div>`;
 async function loadFx(){try{const j=await (await fetch('https://open.er-api.com/v6/latest/USD')).json();if(!j.rates||!j.rates.IDR)throw 0;FX=j.rates.IDR;FXT=Date.now();FXE=''}catch(e){FXE='Gagal mengambil kurs. Tekan Perbarui.'}if(P)render()}
-function renderSplit(){const po=P.pool,dp=Math.round((1-po.nisbahTrader)*100),tp=Math.round(po.nisbahTrader*100);
+function renderSplit(){const po=P.pool,dp=pc(1-po.nisbahTrader),tp=pc(po.nisbahTrader);
   const tr=po.traderBooked+po.traderPending+po.traderPaid,dprofit=po.depositorValue+po.withdrawn-po.deposited,tot=dprofit+tr,roi=po.deposited?dprofit/po.deposited*100:0;
   const rw=(l,v,c,b)=>`<tr><td>${b?'<b>'+l+'</b>':l}<td class="n ${c||''}">${b?'<b>'+fmt(v)+'</b>':fmt(v)}<td class="n mut">${FX?idr(v*FX):'-'}`;
   const tbl=x=>`<table style="min-width:0"><thead><tr><th><th class="n">USD<th class="n">IDR</tr></thead><tbody>${x}</tbody></table>`;
@@ -168,8 +174,8 @@ function render(){
     card('Total Net PNL',fmt(ts.tot),sg(ts.tot),`${ts.cnt} transaksi`)+
     card('Win rate',ts.wr.toFixed(1)+'%','',`Profit factor ${ts.pf===Infinity?'∞':ts.pf.toFixed(2)}`)+
     card('Max drawdown',fmt(-ts.dd),ts.dd?'dn':'','Dari puncak PNL kumulatif')+
-    card('Dana depositor (60%)',fmt(po.depositorValue),'',`${po.members} member · setoran ${fmt(po.deposited,0)}`)+
-    card('Bagian trader (40%)',fmt(po.traderBooked+po.traderPending),'',`Dibukukan ${fmt(po.traderBooked)} · berjalan ${fmt(po.traderPending)}`);
+    card(`Dana depositor (${pc(1-po.nisbahTrader)}%)`,fmt(po.depositorValue),'',`${po.members} member · setoran ${fmt(po.deposited,0)}`)+
+    card(`Bagian trader (${pc(po.nisbahTrader)}%)`,fmt(po.traderBooked+po.traderPending),'',`Dibukukan ${fmt(po.traderBooked)} · berjalan ${fmt(po.traderPending)}`);
   renderMdh();renderCal();renderSplit();
   const ser=P.series;line($('#eq'),ser.map(s=>s.nav),ser.map(s=>s.date));
   const adm=R.role==='admin',mem=R.role==='member';
@@ -182,10 +188,11 @@ function render(){
   $('#tTab').innerHTML=T.length?`<table><thead><tr><th>Tanggal<th>Instrumen<th class="n">PNL<th class="n">Fee<th class="n">Net PNL<th>Catatan${adm?'<th>':''}</tr></thead><tbody>`+T.map(t=>{const n=t.pnl-t.fee;
     return `<tr><td>${t.date}<td><b>${esc(t.symbol)}</b><td class="n ${sg(t.pnl)}">${fmt(t.pnl)}<td class="n">${fmt(t.fee)}<td class="n ${sg(n)}"><b>${fmt(n)}</b><td>${esc(t.note)}${thumbs(t)}${adm?`<td><button class="x" data-del="t:${t.id}" aria-label="Hapus">×</button>`:''}`}).join('')+'</tbody></table>':'<div class="empty">Belum ada transaksi.</div>'
 }
-function renderMdh(){const po=P.pool,pr=[...(P.periods||[])].reverse();
-  $('#mdh').innerHTML=`<h2>Bagi hasil Mudharabah · nisbah ${Math.round((1-po.nisbahTrader)*100)} : ${Math.round(po.nisbahTrader*100)}</h2>
-  <div class="s" style="margin-bottom:10px">Depositor (shahibul maal) menyediakan modal dan menanggung kerugian; trader (mudharib) mengelola dana. Laba dibagi hanya dari keuntungan bersih <b>setelah modal pulih</b> (kerugian sebelumnya ditutup lebih dulu), dan dibukukan tiap akhir bulan dan saat member menarik dana. Batas modal dihitung <b>per setoran</b>, jadi member yang masuk kemudian tidak membayar bagi hasil atas keuntungan sebelum ia masuk. Saldo member sudah dikurangi bagian trader (termasuk yang masih berjalan).</div>
-  <div class="tw">${pr.length?`<table style="min-width:480px"><thead><tr><th>Tanggal<th>Dasar pembukuan<th class="n">Laba bersih<th class="n">Depositor ${Math.round((1-po.nisbahTrader)*100)}%<th class="n">Trader ${Math.round(po.nisbahTrader*100)}%</tr></thead><tbody>`+pr.map(x=>`<tr><td>${x.date}<td>${x.why}<td class="n">${fmt(x.profit)}<td class="n up">${fmt(x.depositor)}<td class="n">${fmt(x.trader)}`).join('')+'</tbody></table>':'<div class="empty">Belum ada laba yang dibukukan. Bagi hasil dibukukan saat NAV melewati puncak sebelumnya.</div>'}</div>`}
+function renderMdh(){const po=P.pool,pr=[...(P.periods||[])].reverse(),lg=P.nisbahLog||[],d=pc(1-po.nisbahTrader),t=pc(po.nisbahTrader);
+  const hist=lg.length?`<div class="s" style="margin-top:8px">Riwayat nisbah (depositor : trader): awal ${pc(1-P.nisbahAwal)} : ${pc(P.nisbahAwal)}`+lg.map(x=>` → ${x.date} jadi ${pc(1-x.trader)} : ${pc(x.trader)}`).join('')+'. Perubahan hanya berlaku ke depan.</div>':'';
+  $('#mdh').innerHTML=`<h2>Bagi hasil Mudharabah · nisbah ${d} : ${t}</h2>
+  <div class="s" style="margin-bottom:10px">Depositor (shahibul maal) menyediakan modal dan menanggung kerugian; trader (mudharib) mengelola dana. Laba dibagi hanya dari keuntungan bersih <b>setelah modal pulih</b> (kerugian sebelumnya ditutup lebih dulu), dan dibukukan tiap akhir bulan, saat member menarik dana, dan saat nisbah diubah. Batas modal dihitung <b>per setoran</b>, jadi member yang masuk kemudian tidak membayar bagi hasil atas keuntungan sebelum ia masuk. Saldo member sudah dikurangi bagian trader (termasuk yang masih berjalan).</div>
+  <div class="tw">${pr.length?`<table style="min-width:560px"><thead><tr><th>Tanggal<th>Dasar pembukuan<th class="n">Nisbah D : T<th class="n">Laba bersih<th class="n">Depositor<th class="n">Trader</tr></thead><tbody>`+pr.map(x=>`<tr><td>${x.date}<td>${x.why}<td class="n">${pc(1-x.ratio)} : ${pc(x.ratio)}<td class="n">${fmt(x.profit)}<td class="n up">${fmt(x.depositor)}<td class="n">${fmt(x.trader)}`).join('')+'</tbody></table>':'<div class="empty">Belum ada laba yang dibukukan. Bagi hasil dibukukan saat nilai dana melewati batas modal.</div>'}</div>${hist}`}
 function renderMe(){const m=R.me||{units:0,value:0,invested:0,withdrawn:0,profit:0,roi:0,share:0},rq=R.requests||[],pend=rq.filter(q=>q.status==='Pending').length;
   $('#me').innerHTML=`<div class="grid">`+card('Nilai portofolio saya',fmt(m.value),sg(m.profit),FX?'≈ '+idr(m.value*FX):'','main')+
    card('Total setoran',fmt(m.invested))+card('Total penarikan',fmt(m.withdrawn))+card('Profit / loss',fmt(m.profit),sg(m.profit),`ROI ${m.roi>=0?'+':''}${m.roi.toFixed(2)}%`)+
@@ -204,6 +211,9 @@ function renderAdmin(){const M=R.members||[],names={};M.forEach(m=>names[m.id]=m
   const keep=$('#cMem').value;$('#cMem').innerHTML=M.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')+'<option value="TRADER">Bagian trader (tarik)</option>';if(keep&&keep!=='TRADER')$('#cMem').value=keep;
   $('#mTab').innerHTML=M.length?`<table style="min-width:760px"><thead><tr><th>Member<th>Kode<th class="n">Unit<th class="n">Nilai<th class="n">Setoran<th class="n">Penarikan<th class="n">Profit<th class="n">ROI<th class="n">Porsi</tr></thead><tbody>`+M.map(m=>
     `<tr><td><b>${esc(m.name)}</b><td class="code">${esc(m.code)}<td class="n">${m.units.toFixed(4)}<td class="n"><b>${fmt(m.value)}</b><td class="n">${fmt(m.invested)}<td class="n">${fmt(m.withdrawn)}<td class="n ${sg(m.profit)}">${fmt(m.profit)}<td class="n ${sg(m.profit)}">${m.roi.toFixed(2)}%<td class="n">${m.share.toFixed(1)}%`).join('')+'</tbody></table>':'<div class="empty">Belum ada member.</div>';
+  const cur=pc(P.pool.nisbahTrader),act=document.activeElement&&(document.activeElement.id==='nTr'||document.activeElement.id==='nPre');
+  if(!act){$('#nTr').value=cur;$('#nPre').value=[...$('#nPre').options].some(o=>o.value===String(cur))?String(cur):''}
+  $('#nInfo').textContent=`Saat ini: depositor ${pc(1-P.pool.nisbahTrader)}% : trader ${cur}%`;
   $('#cTab').innerHTML=cashTable(R.cash||[],true,names);
   const rq=R.requests||[],pend=rq.filter(q=>q.status==='Pending').length;
   $('#rqCard').innerHTML=`<h2>Permintaan member ${pend?`<span class="tag p">${pend} menunggu</span>`:''}</h2><div class="tw">${rqTable(rq,true,names)}</div>`}
@@ -229,6 +239,12 @@ function rqTable(rs,adm,names){rs=[...rs].sort((a,b)=>(b.created||'').localeComp
     const act=q.status==='Pending'?(adm?`<button class="btn pri" data-ra="${q.id}">Setujui</button> <button class="btn" data-rj="${q.id}">Tolak</button>`:`<button class="btn" data-rc="${q.id}">Batalkan</button>`):esc(q.adminNote);
     return `<tr><td>${q.date}${adm?`<td>${esc(names[q.member]||'-')}`:''}<td><span class="tag ${q.type==='Deposit'?'d':'w'}">${q.type}</span><td class="n">${fmt(q.amount)}<td style="white-space:normal">${esc(q.note)}<td><span class="tag ${stTag[q.status]||'n'}">${stLbl[q.status]||q.status}</span><td style="white-space:normal">${act}`}).join('')+'</tbody></table>':'<div class="empty">Belum ada permintaan.</div>'}
 /* ---------- Events ---------- */
+$('#nPre').onchange=e=>{if(e.target.value!=='')$('#nTr').value=e.target.value};
+$('#nTr').oninput=e=>{const v=e.target.value;$('#nPre').value=[...$('#nPre').options].some(o=>o.value===v)?v:''};
+$('#fN').onsubmit=async e=>{e.preventDefault();const v=+$('#nTr').value;
+  if(v===pc(P.pool.nisbahTrader)){toast('Nisbah sudah '+(100-v)+' : '+v);return}
+  if(!confirm(`Ubah nisbah menjadi depositor ${pc(1-v/100)}% : trader ${v}%?\nBerlaku mulai hari ini. Laba yang berjalan dibukukan dulu dengan nisbah lama.`))return;
+  await act('set_nisbah',{value:v},'Nisbah diperbarui')};
 $('#cPrev').onclick=()=>{CALM=shiftM(CALM,-1);renderCal()};$('#cNext').onclick=()=>{CALM=shiftM(CALM,1);renderCal()};$('#cNow').onclick=()=>{CALM=curM();renderCal()};
 let sx=null,sy=null;$('#cal').addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
 $('#cal').addEventListener('touchend',e=>{if(sx===null)return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;sx=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){CALM=shiftM(CALM,dx>0?-1:1);renderCal()}},{passive:true});
