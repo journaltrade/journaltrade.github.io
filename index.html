@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
-<title>Jurnal Konsorsium</title>
+<title>Jurnal Trading Konsorsium</title>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#eef1f5;--sf:#fff;--sf2:#f6f8fb;--ink:#14213d;--mut:#6b778c;--ln:#dde3ec;--ac:#1f4fd8;--up:#0f9d6b;--dn:#d64550;--upbg:#dcf4ea;--dnbg:#fbe3e5}
@@ -44,19 +44,32 @@ dialog{border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:
 .thumbs{display:flex;gap:4px;margin-top:4px}.thumbs img{width:40px;height:40px;object-fit:cover;border-radius:6px;border:1px solid var(--ln);cursor:pointer}
 .prev{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}.pv{position:relative}.pv img{width:54px;height:54px;object-fit:cover;border-radius:6px;border:1px solid var(--ln)}
 .pv button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:var(--dn);color:#fff;cursor:pointer;padding:0;line-height:1}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;touch-action:pan-y}.cal .h{font-size:11px;color:var(--mut);text-align:center}
+.cal .d{min-height:72px;border-radius:8px;background:var(--sf2);padding:5px 7px;font-size:11px;color:var(--mut);display:flex;flex-direction:column;justify-content:space-between}
+.cal .d b{font-size:12px}.cal .d.w{background:var(--upbg);color:var(--up)}.cal .d.l{background:var(--dnbg);color:var(--dn)}.cal .e{background:none}
+.cal .d small{font-size:10px;opacity:.75;line-height:1.1}.cal .d span{font-size:13px;font-weight:700;line-height:1.2}
+.calhd{display:flex;align-items:center;gap:8px;margin-bottom:4px}.calhd h2{margin:0;flex:1}.calnav{display:flex;gap:4px}
+.mini{border:1px solid var(--ln);background:var(--sf2);border-radius:8px;padding:4px 12px;cursor:pointer;font-size:14px;color:var(--ink)}.mini:hover{border-color:var(--ac)}.mini:disabled{opacity:.45;cursor:default}
+.calsum{font-size:14px;font-weight:600;margin-bottom:10px}
+.tag.p{background:var(--sf2);border:1px solid #e0a800;color:var(--ink)}.tag.n{background:var(--sf2);color:var(--mut)}
+@media(max-width:640px){.cal{gap:3px}.cal .d{min-height:50px;padding:3px 4px}.cal .d span{font-size:10px}.cal .d small{display:none}}
+#split{grid-template-columns:1fr 1fr}@media(max-width:760px){#split{grid-template-columns:1fr}}
+#split td{white-space:normal}#split td.n{white-space:nowrap}
 @media(max-width:640px){.v{font-size:19px}input,select,textarea{font-size:16px;padding:10px}.btn{min-height:42px}.bar .btn{flex:1}h1{font-size:18px}}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
-  <div><h1>Jurnal Konsorsium</h1><div class="sub" id="who">Dana bersama · transparan untuk semua member</div></div>
+  <div><h1>Jurnal Trading Konsorsium</h1><div class="sub" id="who">Dana bersama · transparan untuk semua member</div></div>
   <div class="bar"><span class="pill"><span class="dot" id="dot"></span><span id="stat">Memuat…</span></span>
     <button class="btn" id="bRef">Muat ulang</button><button class="btn pri" id="bLogin">Masuk</button></div>
 </header>
 <div class="banner" id="ban" hidden></div>
 <section class="grid" id="kpi"></section>
+<div class="cols" id="split" style="margin-bottom:14px"></div>
 <div class="card"><h2>NAV per unit · kinerja trading (sebelum bagi hasil)</h2><div id="eq"></div></div>
+<div class="card"><div class="calhd"><h2 id="calT">Kalender</h2><div class="calnav"><button class="mini" id="cPrev" type="button" aria-label="Bulan sebelumnya">‹</button><button class="mini" id="cNow" type="button">Hari ini</button><button class="mini" id="cNext" type="button" aria-label="Bulan berikutnya">›</button></div></div><div class="calsum" id="calS"></div><div class="cal" id="cal"></div></div>
 
 <div class="card" id="mdh"></div>
 <section id="me" hidden></section>
@@ -77,6 +90,7 @@ dialog{border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:
     <form class="card" id="fM"><h2>Tambah member</h2><label>Nama member<input id="mName" required></label>
       <button class="btn pri" style="width:100%">Buat member &amp; kode akses</button><div class="s" style="margin-top:8px">Kode akses 6 karakter dibuat otomatis. Berikan ke member agar bisa melihat portofolionya.</div></form>
   </div>
+  <div class="card" id="rqCard"></div>
   <div class="card"><h2>Portofolio semua member</h2><div class="tw" id="mTab"></div></div>
   <div class="card"><h2>Riwayat setoran &amp; penarikan</h2><div class="tw" id="cTab"></div></div>
 </section>
@@ -115,7 +129,19 @@ async function load(){
   render()
 }
 const refresh=load;
-async function loadFx(){try{const j=await (await fetch('https://open.er-api.com/v6/latest/USD')).json();FX=j.rates.IDR||0}catch(e){FX=0}render()}
+let FXT=0,FXE='';
+const kursCard=()=>`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="l">Kurs USD / IDR</div><button class="mini" id="bFx" type="button">↻ Perbarui</button></div><div class="v">${FX?idr(FX):'-'}</div><div class="s">${FX?'1 USD · otomatis · '+new Date(FXT).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):(FXE||'Memuat kurs…')}</div></div>`;
+async function loadFx(){try{const j=await (await fetch('https://open.er-api.com/v6/latest/USD')).json();if(!j.rates||!j.rates.IDR)throw 0;FX=j.rates.IDR;FXT=Date.now();FXE=''}catch(e){FXE='Gagal mengambil kurs. Tekan Perbarui.'}if(P)render()}
+function renderSplit(){const po=P.pool,dp=Math.round((1-po.nisbahTrader)*100),tp=Math.round(po.nisbahTrader*100);
+  const tr=po.traderBooked+po.traderPending+po.traderPaid,dprofit=po.depositorValue+po.withdrawn-po.deposited,tot=dprofit+tr,roi=po.deposited?dprofit/po.deposited*100:0;
+  const rw=(l,v,c,b)=>`<tr><td>${b?'<b>'+l+'</b>':l}<td class="n ${c||''}">${b?'<b>'+fmt(v)+'</b>':fmt(v)}<td class="n mut">${FX?idr(v*FX):'-'}`;
+  const tbl=x=>`<table style="min-width:0"><thead><tr><th><th class="n">USD<th class="n">IDR</tr></thead><tbody>${x}</tbody></table>`;
+  const bar=tot>0.005&&dprofit>=0&&tr>=0?`<div style="display:flex;height:10px;border-radius:99px;overflow:hidden;margin:10px 0 6px"><div style="width:${dprofit/tot*100}%;background:var(--up)"></div><div style="width:${tr/tot*100}%;background:var(--ac)"></div></div><div class="s"><span class="up">■</span> Depositor ${(dprofit/tot*100).toFixed(1)}% &nbsp; <span style="color:var(--ac)">■</span> Trader ${(tr/tot*100).toFixed(1)}% &nbsp;· nisbah akad ${dp}:${tp}. Rasio efektif bisa berbeda bila ada kerugian yang ditanggung depositor.</div>`:'<div class="s" style="margin-top:8px">Belum ada laba bersih untuk dibagi.</div>';
+  $('#split').innerHTML=`<div class="card"><h2>Depositor (shahibul maal) · ${dp}%</h2>`+tbl(rw('Modal disetor (total setoran)',po.deposited)+rw('Penarikan oleh depositor',-po.withdrawn)+rw('Setoran dikurangi penarikan',po.deposited-po.withdrawn)+
+    rw('Laba / rugi bersih (setelah bagi hasil)',dprofit,sg(dprofit))+rw('Nilai dana depositor saat ini',po.depositorValue,'',1)+`<tr><td>ROI depositor<td class="n ${sg(roi)}" colspan="2">${roi>=0?'+':''}${roi.toFixed(2)}%`)+`</div>`+
+   `<div class="card"><h2>Trader (mudharib) · ${tp}%</h2>`+tbl(rw('Bagi hasil dibukukan (saldo)',po.traderBooked)+rw('Bagi hasil berjalan (belum dibukukan)',po.traderPending)+rw('Sudah ditarik trader',po.traderPaid)+rw('Total bagian trader',tr,sg(tr),1))+
+   `<div class="s" style="margin-top:8px">Trader tidak menyetor modal dan tidak menanggung kerugian dana. Bagiannya hanya dari laba setelah modal pulih.</div></div>`+
+   `<div class="card" style="grid-column:1/-1"><h2>Pembagian laba bersih · ${fmt(tot)}</h2>${bar}</div>`}
 
 /* ---------- Grafik & statistik ---------- */
 function line(el,pts,labels){
@@ -137,14 +163,14 @@ function card(l,v,c,s,m){return `<div class="card ${m||''}"><div class="l">${l}<
 function render(){
   if(!P){return}
   const po=P.pool,ts=tstats(P.trades),navPct=(po.nav-1)*100;
-  $('#kpi').innerHTML=card('Total dana konsorsium',fmt(po.value),'',FX?'≈ '+idr(po.value*FX):'Kurs belum tersedia','main')+
+  $('#kpi').innerHTML=card('Total modal awal (setoran)',fmt(po.deposited),'',`${FX?'≈ '+idr(po.deposited*FX)+' · ':''}${po.members} member · bersih ${fmt(po.deposited-po.withdrawn,0)}`)+kursCard()+card('Total dana konsorsium',fmt(po.value),'',FX?'≈ '+idr(po.value*FX):'Kurs belum tersedia','main')+
     card('NAV per unit',po.nav.toFixed(4),sg(navPct),`${navPct>=0?'+':''}${navPct.toFixed(2)}% sejak awal (kotor)`)+
     card('Total Net PNL',fmt(ts.tot),sg(ts.tot),`${ts.cnt} transaksi`)+
     card('Win rate',ts.wr.toFixed(1)+'%','',`Profit factor ${ts.pf===Infinity?'∞':ts.pf.toFixed(2)}`)+
     card('Max drawdown',fmt(-ts.dd),ts.dd?'dn':'','Dari puncak PNL kumulatif')+
     card('Dana depositor (60%)',fmt(po.depositorValue),'',`${po.members} member · setoran ${fmt(po.deposited,0)}`)+
     card('Bagian trader (40%)',fmt(po.traderBooked+po.traderPending),'',`Dibukukan ${fmt(po.traderBooked)} · berjalan ${fmt(po.traderPending)}`);
-  renderMdh();
+  renderMdh();renderCal();renderSplit();
   const ser=P.series;line($('#eq'),ser.map(s=>s.nav),ser.map(s=>s.date));
   const adm=R.role==='admin',mem=R.role==='member';
   $('#adm').hidden=!adm;$('#me').hidden=!mem;
@@ -160,10 +186,17 @@ function renderMdh(){const po=P.pool,pr=[...(P.periods||[])].reverse();
   $('#mdh').innerHTML=`<h2>Bagi hasil Mudharabah · nisbah ${Math.round((1-po.nisbahTrader)*100)} : ${Math.round(po.nisbahTrader*100)}</h2>
   <div class="s" style="margin-bottom:10px">Depositor (shahibul maal) menyediakan modal dan menanggung kerugian; trader (mudharib) mengelola dana. Laba dibagi hanya dari keuntungan bersih <b>setelah modal pulih</b> (kerugian sebelumnya ditutup lebih dulu), dan dibukukan tiap akhir bulan dan saat member menarik dana. Batas modal dihitung <b>per setoran</b>, jadi member yang masuk kemudian tidak membayar bagi hasil atas keuntungan sebelum ia masuk. Saldo member sudah dikurangi bagian trader (termasuk yang masih berjalan).</div>
   <div class="tw">${pr.length?`<table style="min-width:480px"><thead><tr><th>Tanggal<th>Dasar pembukuan<th class="n">Laba bersih<th class="n">Depositor ${Math.round((1-po.nisbahTrader)*100)}%<th class="n">Trader ${Math.round(po.nisbahTrader*100)}%</tr></thead><tbody>`+pr.map(x=>`<tr><td>${x.date}<td>${x.why}<td class="n">${fmt(x.profit)}<td class="n up">${fmt(x.depositor)}<td class="n">${fmt(x.trader)}`).join('')+'</tbody></table>':'<div class="empty">Belum ada laba yang dibukukan. Bagi hasil dibukukan saat NAV melewati puncak sebelumnya.</div>'}</div>`}
-function renderMe(){const m=R.me||{units:0,value:0,invested:0,withdrawn:0,profit:0,roi:0,share:0};
+function renderMe(){const m=R.me||{units:0,value:0,invested:0,withdrawn:0,profit:0,roi:0,share:0},rq=R.requests||[],pend=rq.filter(q=>q.status==='Pending').length;
   $('#me').innerHTML=`<div class="grid">`+card('Nilai portofolio saya',fmt(m.value),sg(m.profit),FX?'≈ '+idr(m.value*FX):'','main')+
    card('Total setoran',fmt(m.invested))+card('Total penarikan',fmt(m.withdrawn))+card('Profit / loss',fmt(m.profit),sg(m.profit),`ROI ${m.roi>=0?'+':''}${m.roi.toFixed(2)}%`)+
-   card('Porsi dana',m.share.toFixed(2)+'%','',m.units.toFixed(4)+' unit')+`</div><div class="card"><h2>Riwayat setoran &amp; penarikan saya</h2><div class="tw">${cashTable(R.cash,false)}</div></div>`}
+   card('Porsi dana',m.share.toFixed(2)+'%','',m.units.toFixed(4)+' unit')+`</div>
+   <div class="cols"><form class="card" id="fR"><h2>Ajukan setoran / penarikan</h2>
+     <div class="row"><label>Jenis<select name="rType"><option value="Deposit">Setoran (deposit)</option><option value="Penarikan">Penarikan</option></select></label><label>Jumlah (USD)<input name="rAmt" type="number" step="any" min="0" required></label></div>
+     <label>Catatan<input name="rNote" maxlength="200" placeholder="mis. transfer dari BCA a.n. …"></label>
+     <button class="btn pri" style="width:100%">Kirim permintaan</button>
+     <div class="s" style="margin-top:8px">Status <b>Menunggu</b> sampai admin menyetujui. Setoran dicatat setelah admin memastikan dana diterima; penarikan tidak boleh melebihi saldo.</div></form>
+   <div class="card"><h2>Permintaan saya ${pend?`<span class="tag p">${pend} menunggu</span>`:''}</h2><div class="tw">${rqTable(rq,false)}</div></div></div>
+   <div class="card"><h2>Riwayat setoran &amp; penarikan saya</h2><div class="tw">${cashTable(R.cash,false)}</div></div>`}
 function cashTable(C,adm,names){C=[...C].sort((a,b)=>b.date.localeCompare(a.date));
   return C.length?`<table><thead><tr><th>Tanggal${adm?'<th>Member':''}<th>Jenis<th class="n">Jumlah<th>Catatan${adm?'<th>':''}</tr></thead><tbody>`+C.map(c=>{const d=c.type==='Deposit';
     return `<tr><td>${c.date}${adm?`<td>${esc(names[c.member]||'-')}`:''}<td><span class="tag ${d?'d':'w'}">${c.type}</span><td class="n ${d?'up':'dn'}">${d?'+':'-'}${fmt(c.amount)}<td>${esc(c.note)}${adm?`<td><button class="x" data-del="c:${c.id}" aria-label="Hapus">×</button>`:''}`}).join('')+'</tbody></table>':'<div class="empty">Belum ada catatan.</div>'}
@@ -171,9 +204,41 @@ function renderAdmin(){const M=R.members||[],names={};M.forEach(m=>names[m.id]=m
   const keep=$('#cMem').value;$('#cMem').innerHTML=M.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')+'<option value="TRADER">Bagian trader (tarik)</option>';if(keep&&keep!=='TRADER')$('#cMem').value=keep;
   $('#mTab').innerHTML=M.length?`<table style="min-width:760px"><thead><tr><th>Member<th>Kode<th class="n">Unit<th class="n">Nilai<th class="n">Setoran<th class="n">Penarikan<th class="n">Profit<th class="n">ROI<th class="n">Porsi</tr></thead><tbody>`+M.map(m=>
     `<tr><td><b>${esc(m.name)}</b><td class="code">${esc(m.code)}<td class="n">${m.units.toFixed(4)}<td class="n"><b>${fmt(m.value)}</b><td class="n">${fmt(m.invested)}<td class="n">${fmt(m.withdrawn)}<td class="n ${sg(m.profit)}">${fmt(m.profit)}<td class="n ${sg(m.profit)}">${m.roi.toFixed(2)}%<td class="n">${m.share.toFixed(1)}%`).join('')+'</tbody></table>':'<div class="empty">Belum ada member.</div>';
-  $('#cTab').innerHTML=cashTable(R.cash||[],true,names)}
+  $('#cTab').innerHTML=cashTable(R.cash||[],true,names);
+  const rq=R.requests||[],pend=rq.filter(q=>q.status==='Pending').length;
+  $('#rqCard').innerHTML=`<h2>Permintaan member ${pend?`<span class="tag p">${pend} menunggu</span>`:''}</h2><div class="tw">${rqTable(rq,true,names)}</div>`}
 
+/* ---------- Kalender ---------- */
+const curM=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+const shiftM=(ym,k)=>{const [y,m]=ym.split('-').map(Number),d=new Date(y,m-1+k,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+let CALM=curM();
+function renderCal(){
+  const [Y,M]=CALM.split('-').map(Number),dim=new Date(Y,M,0).getDate(),off=(new Date(Y,M-1,1).getDay()+6)%7,days={};
+  (P?P.trades:[]).forEach(t=>days[t.date]=(days[t.date]||0)+t.pnl-t.fee);
+  const sgn=v=>(v>0?'+':v<0?'-':'')+'$'+Math.abs(Math.round(v)).toLocaleString('en-US'),mt=Object.entries(days).filter(([k])=>k.startsWith(CALM)).reduce((x,[,v])=>x+v,0);
+  $('#calT').textContent='Kalender '+new Date(Y,M-1,1).toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+  $('#calS').innerHTML=`Total bulan ini: <span class="${sg(mt)}">${sgn(mt)}</span>`;$('#cNow').disabled=CALM===curM();
+  let h=['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(d=>`<div class="h">${d}</div>`).join('')+'<div class="d e"></div>'.repeat(off);
+  for(let i=1;i<=dim;i++){const k=`${CALM}-${String(i).padStart(2,'0')}`,v=days[k];h+=`<div class="d ${v>0?'w':v<0?'l':''}"><b>${i}</b>${v===undefined?'':`<div><small>PNL</small><br><span>${sgn(v)}</span></div>`}</div>`}
+  $('#cal').innerHTML=h
+}
+/* ---------- Permintaan setoran / penarikan ---------- */
+const stTag={Pending:'p',Approved:'d',Rejected:'w',Dibatalkan:'n'},stLbl={Pending:'Menunggu persetujuan',Approved:'Disetujui',Rejected:'Ditolak',Dibatalkan:'Dibatalkan'};
+function rqTable(rs,adm,names){rs=[...rs].sort((a,b)=>(b.created||'').localeCompare(a.created||''));
+  return rs.length?`<table style="min-width:640px"><thead><tr><th>Tanggal${adm?'<th>Member':''}<th>Jenis<th class="n">Jumlah<th>Catatan<th>Status<th>${adm?'Aksi':'Keterangan'}</tr></thead><tbody>`+rs.map(q=>{
+    const act=q.status==='Pending'?(adm?`<button class="btn pri" data-ra="${q.id}">Setujui</button> <button class="btn" data-rj="${q.id}">Tolak</button>`:`<button class="btn" data-rc="${q.id}">Batalkan</button>`):esc(q.adminNote);
+    return `<tr><td>${q.date}${adm?`<td>${esc(names[q.member]||'-')}`:''}<td><span class="tag ${q.type==='Deposit'?'d':'w'}">${q.type}</span><td class="n">${fmt(q.amount)}<td style="white-space:normal">${esc(q.note)}<td><span class="tag ${stTag[q.status]||'n'}">${stLbl[q.status]||q.status}</span><td style="white-space:normal">${act}`}).join('')+'</tbody></table>':'<div class="empty">Belum ada permintaan.</div>'}
 /* ---------- Events ---------- */
+$('#cPrev').onclick=()=>{CALM=shiftM(CALM,-1);renderCal()};$('#cNext').onclick=()=>{CALM=shiftM(CALM,1);renderCal()};$('#cNow').onclick=()=>{CALM=curM();renderCal()};
+let sx=null,sy=null;$('#cal').addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+$('#cal').addEventListener('touchend',e=>{if(sx===null)return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;sx=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){CALM=shiftM(CALM,dx>0?-1:1);renderCal()}},{passive:true});
+document.addEventListener('submit',async e=>{if(e.target.id!=='fR')return;e.preventDefault();const f=e.target;
+  try{await post('req_add',{type:f.rType.value,amount:+f.rAmt.value,note:f.rNote.value});toast('Permintaan terkirim. Menunggu persetujuan admin.');await load()}catch(err){toast(err.message)}});
+document.addEventListener('click',async e=>{const t=e.target.dataset;if(!t)return;
+  if(e.target.id==='bFx'){toast('Memperbarui kurs…');loadFx();return}
+  if(t.ra&&confirm('Setujui permintaan ini? Akan dicatat sebagai setoran/penarikan bertanggal hari ini. Untuk setoran, pastikan dana sudah diterima.'))await act('req_approve',{id:t.ra},'Permintaan disetujui');
+  if(t.rj){const n=prompt('Alasan penolakan (opsional):');if(n!==null)await act('req_reject',{id:t.rj,note:n},'Permintaan ditolak')}
+  if(t.rc&&confirm('Batalkan permintaan ini?'))await act('req_cancel',{id:t.rc},'Permintaan dibatalkan')});
 async function act(action,x,ok){try{await post(action,x);toast(ok);await load();return true}catch(e){toast(e.message);return false}}
 let PICK=[];
 const gImg=(id,w)=>'https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=w'+w;
