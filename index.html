@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
-<title>Jurnal Trading Konsorsium</title>
+<title>Jurnal Konsorsium</title>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#eef1f5;--sf:#fff;--sf2:#f6f8fb;--ink:#14213d;--mut:#6b778c;--ln:#dde3ec;--ac:#1f4fd8;--up:#0f9d6b;--dn:#d64550;--upbg:#dcf4ea;--dnbg:#fbe3e5}
@@ -54,6 +54,7 @@ dialog{border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:
 .tag.p{background:var(--sf2);border:1px solid #e0a800;color:var(--ink)}.tag.n{background:var(--sf2);color:var(--mut)}
 @media(max-width:640px){.cal{gap:3px}.cal .d{min-height:50px;padding:3px 4px}.cal .d span{font-size:10px}.cal .d small{display:none}}
 #split{grid-template-columns:1fr 1fr}@media(max-width:760px){#split{grid-template-columns:1fr}}
+details{border-top:1px solid var(--ln);padding:9px 0}details:first-of-type{border-top:0}summary{cursor:pointer;font-weight:600}details p,details ul{margin:7px 0 0;color:var(--mut);font-size:13px}details ul{padding-left:18px}details b{color:var(--ink)}.ex{background:var(--sf2);border-radius:8px;padding:8px 12px;margin-top:8px;font-size:13px}
 #split td{white-space:normal}#split td.n{white-space:nowrap}
 @media(max-width:640px){.v{font-size:19px}input,select,textarea{font-size:16px;padding:10px}.btn{min-height:42px}.bar .btn{flex:1}h1{font-size:18px}}
 </style>
@@ -61,7 +62,7 @@ dialog{border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:
 <body>
 <div class="wrap">
 <header>
-  <div><h1>Jurnal Trading Konsorsium</h1><div class="sub" id="who">Dana bersama · transparan untuk semua member</div></div>
+  <div><h1>Jurnal Konsorsium</h1><div class="sub" id="who">Dana bersama · transparan untuk semua member</div></div>
   <div class="bar"><span class="pill"><span class="dot" id="dot"></span><span id="stat">Memuat…</span></span>
     <button class="btn" id="bRef">Muat ulang</button><button class="btn pri" id="bLogin">Masuk</button></div>
 </header>
@@ -100,6 +101,7 @@ dialog{border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:
   <div class="card"><h2>Riwayat setoran &amp; penarikan</h2><div class="tw" id="cTab"></div></div>
 </section>
 
+<div class="card" id="info"></div>
 <div class="card"><h2>Riwayat transaksi trading</h2><div class="tw" id="tTab"></div></div>
 </div>
 
@@ -145,7 +147,7 @@ function renderSplit(){const po=P.pool,dp=pc(1-po.nisbahTrader),tp=pc(po.nisbahT
   const bar=tot>0.005&&dprofit>=0&&tr>=0?`<div style="display:flex;height:10px;border-radius:99px;overflow:hidden;margin:10px 0 6px"><div style="width:${dprofit/tot*100}%;background:var(--up)"></div><div style="width:${tr/tot*100}%;background:var(--ac)"></div></div><div class="s"><span class="up">■</span> Depositor ${(dprofit/tot*100).toFixed(1)}% &nbsp; <span style="color:var(--ac)">■</span> Trader ${(tr/tot*100).toFixed(1)}% &nbsp;· nisbah akad ${dp}:${tp}. Rasio efektif bisa berbeda bila ada kerugian yang ditanggung depositor.</div>`:'<div class="s" style="margin-top:8px">Belum ada laba bersih untuk dibagi.</div>';
   $('#split').innerHTML=`<div class="card"><h2>Depositor (shahibul maal) · ${dp}%</h2>`+tbl(rw('Modal disetor (total setoran)',po.deposited)+rw('Penarikan oleh depositor',-po.withdrawn)+rw('Setoran dikurangi penarikan',po.deposited-po.withdrawn)+
     rw('Laba / rugi bersih (setelah bagi hasil)',dprofit,sg(dprofit))+rw('Nilai dana depositor saat ini',po.depositorValue,'',1)+`<tr><td>ROI depositor<td class="n ${sg(roi)}" colspan="2">${roi>=0?'+':''}${roi.toFixed(2)}%`)+`</div>`+
-   `<div class="card"><h2>Trader (mudharib) · ${tp}%</h2>`+tbl(rw('Bagi hasil dibukukan (saldo)',po.traderBooked)+rw('Bagi hasil berjalan (belum dibukukan)',po.traderPending)+rw('Sudah ditarik trader',po.traderPaid)+rw('Total bagian trader',tr,sg(tr),1))+
+   `<div class="card"><h2>Trader (mudharib) · ${tp}%</h2>`+tbl(rw('Dibukukan (final, saldo trader)',po.traderBooked)+rw('Berjalan (estimasi, belum final)',po.traderPending)+rw('Sudah ditarik trader',po.traderPaid)+rw('Total bagian trader',tr,sg(tr),1))+
    `<div class="s" style="margin-top:8px">Trader tidak menyetor modal dan tidak menanggung kerugian dana. Bagiannya hanya dari laba setelah modal pulih.</div></div>`+
    `<div class="card" style="grid-column:1/-1"><h2>Pembagian laba bersih · ${fmt(tot)}</h2>${bar}</div>`}
 
@@ -175,8 +177,9 @@ function render(){
     card('Win rate',ts.wr.toFixed(1)+'%','',`Profit factor ${ts.pf===Infinity?'∞':ts.pf.toFixed(2)}`)+
     card('Max drawdown',fmt(-ts.dd),ts.dd?'dn':'','Dari puncak PNL kumulatif')+
     card(`Dana depositor (${pc(1-po.nisbahTrader)}%)`,fmt(po.depositorValue),'',`${po.members} member · setoran ${fmt(po.deposited,0)}`)+
-    card(`Bagian trader (${pc(po.nisbahTrader)}%)`,fmt(po.traderBooked+po.traderPending),'',`Dibukukan ${fmt(po.traderBooked)} · berjalan ${fmt(po.traderPending)}`);
-  renderMdh();renderCal();renderSplit();
+    card(`Bagian trader · dibukukan (${pc(po.nisbahTrader)}%)`,fmt(po.traderBooked),'','Final: sudah dihitung dan dipisahkan dari dana depositor')+
+    card('Bagian trader · berjalan',fmt(po.traderPending),'','Estimasi laba periode ini, belum final. Sudah dikurangkan dari saldo member');
+  renderMdh();renderCal();renderSplit();renderInfo();
   const ser=P.series;line($('#eq'),ser.map(s=>s.nav),ser.map(s=>s.date));
   const adm=R.role==='admin',mem=R.role==='member';
   $('#adm').hidden=!adm;$('#me').hidden=!mem;
@@ -193,6 +196,38 @@ function renderMdh(){const po=P.pool,pr=[...(P.periods||[])].reverse(),lg=P.nisb
   $('#mdh').innerHTML=`<h2>Bagi hasil Mudharabah · nisbah ${d} : ${t}</h2>
   <div class="s" style="margin-bottom:10px">Depositor (shahibul maal) menyediakan modal dan menanggung kerugian; trader (mudharib) mengelola dana. Laba dibagi hanya dari keuntungan bersih <b>setelah modal pulih</b> (kerugian sebelumnya ditutup lebih dulu), dan dibukukan tiap akhir bulan, saat member menarik dana, dan saat nisbah diubah. Batas modal dihitung <b>per setoran</b>, jadi member yang masuk kemudian tidak membayar bagi hasil atas keuntungan sebelum ia masuk. Saldo member sudah dikurangi bagian trader (termasuk yang masih berjalan).</div>
   <div class="tw">${pr.length?`<table style="min-width:560px"><thead><tr><th>Tanggal<th>Dasar pembukuan<th class="n">Nisbah D : T<th class="n">Laba bersih<th class="n">Depositor<th class="n">Trader</tr></thead><tbody>`+pr.map(x=>`<tr><td>${x.date}<td>${x.why}<td class="n">${pc(1-x.ratio)} : ${pc(x.ratio)}<td class="n">${fmt(x.profit)}<td class="n up">${fmt(x.depositor)}<td class="n">${fmt(x.trader)}`).join('')+'</tbody></table>':'<div class="empty">Belum ada laba yang dibukukan. Bagi hasil dibukukan saat nilai dana melewati batas modal.</div>'}</div>${hist}`}
+function renderInfo(){
+  const po=P.pool,T=po.nisbahTrader,D=1-T,dp=pc(D),tp=pc(T),tot=po.depositorValue+po.traderBooked+po.traderPending,B1=1000+200*D;
+  const ex=[`<b>Bulan 1:</b> untung $200, dibukukan akhir bulan → depositor ${fmt(200*D)}, trader ${fmt(200*T)}. Saldo jadi ${fmt(B1)} (inilah batas modal baru).`,
+    `<b>Bulan 2:</b> rugi $100 → saldo ${fmt(B1-100)}. Kerugian ditanggung depositor; bagian trader yang sudah dibukukan tidak berkurang.`,
+    `<b>Bulan 3:</b> untung $100 → saldo kembali ${fmt(B1)}. Belum melewati batas modal, jadi trader belum mendapat bagian.`,
+    `<b>Bulan 4:</b> untung $50 → di atas batas modal: trader ${fmt(50*T)}, depositor ${fmt(50*D)}. Saldo jadi ${fmt(B1+50*D)}.`].map(x=>'<li>'+x+'</li>').join('');
+  const me=R.role==='member'&&R.me?`<details open><summary>Hitungan portofolio saya</summary><ul>
+    <li>Setoran ${fmt(R.me.invested)} − penarikan ${fmt(R.me.withdrawn)} = arus kas bersih ${fmt(R.me.invested-R.me.withdrawn)}</li>
+    <li>Nilai sekarang <b>${fmt(R.me.value)}</b> (sudah dikurangi bagian trader yang berjalan)</li>
+    <li>Laba/rugi = nilai sekarang + penarikan − setoran = ${fmt(R.me.value)} + ${fmt(R.me.withdrawn)} − ${fmt(R.me.invested)} = <b class="${sg(R.me.profit)}">${fmt(R.me.profit)}</b></li>
+    <li>ROI = laba/rugi ÷ setoran = ${R.me.roi>=0?'+':''}${R.me.roi.toFixed(2)}% &nbsp;·&nbsp; porsi dari dana depositor ${R.me.share.toFixed(2)}%</li></ul></details>`:'';
+  $('#info').innerHTML=`<h2>Info &amp; cara membaca perhitungan</h2>${me}
+  <details open><summary>Ringkasan: dari mana angka-angka ini</summary><ul>
+    <li>Total dana ${fmt(po.value)} = dana depositor ${fmt(po.depositorValue)} + trader dibukukan ${fmt(po.traderBooked)} + trader berjalan ${fmt(po.traderPending)} ${Math.abs(tot-po.value)<0.01?'<b class="up">(seimbang)</b>':''}</li>
+    <li><b>Dibukukan</b> = bagian trader yang sudah final. Dibukukan tiap akhir bulan, saat seorang member menarik dana, dan saat nisbah diubah.</li>
+    <li><b>Berjalan</b> = taksiran bagian trader atas laba periode ini yang belum dibukukan. Sudah dikurangkan dari saldo member. Jika sebelum akhir bulan terjadi rugi, angka ini mengecil atau hilang.</li></ul></details>
+  <details><summary>Perhitungan untuk depositor (shahibul maal) · ${dp}%</summary><ul>
+    <li>Setoran dicatat sebagai <b>unit</b> pada NAV hari itu. Nilai dana = unit × NAV per unit, dikurangi bagian trader yang berjalan.</li>
+    <li>NAV per unit (kotor) naik-turun mengikuti hasil trading, sama untuk semua. Member yang masuk belakangan tidak mewarisi laba atau rugi sebelumnya.</li>
+    <li>Laba/rugi member = nilai sekarang + total penarikan − total setoran. ROI = laba/rugi ÷ total setoran.</li>
+    <li>Kerugian ditanggung depositor sesuai porsi unitnya.</li></ul></details>
+  <details><summary>Perhitungan untuk trader (mudharib) · ${tp}%</summary><ul>
+    <li>Trader tidak menyetor modal. Bagiannya = ${tp}% dari <b>laba bersih di atas batas modal</b>, dihitung per setoran member.</li>
+    <li>Batas modal setiap setoran dimulai dari jumlah setorannya, lalu naik setelah laba dibukukan. Selama nilai belum melewati batas, trader belum mendapat bagian (kerugian ditutup lebih dulu).</li>
+    <li>Dalam satu periode, untung dan rugi saling mengurangi sebelum dibukukan.</li>
+    <li>Bagian yang sudah dibukukan menjadi saldo trader dalam dolar dan tidak ikut menanggung rugi berikutnya. Trader bisa menariknya lewat admin.</li></ul></details>
+  <details><summary>Contoh hitungan (satu member setor $1.000, nisbah ${dp} : ${tp})</summary><ul>${ex}</ul>
+    <div class="ex">Contoh disederhanakan. Nilai asli juga memperhitungkan setoran dan penarikan member lain.</div></details>
+  <details><summary>Catatan penting</summary><ul>
+    <li>Nisbah dapat diubah admin dan hanya berlaku ke depan. Riwayatnya tampil di kartu bagi hasil.</li>
+    <li>Penarikan tidak boleh melebihi saldo; setoran dan penarikan baru tercatat setelah admin menyetujui.</li>
+    <li>Konversi rupiah memakai kurs USD/IDR terkini dan hanya sebagai informasi.</li></ul></details>`}
 function renderMe(){const m=R.me||{units:0,value:0,invested:0,withdrawn:0,profit:0,roi:0,share:0},rq=R.requests||[],pend=rq.filter(q=>q.status==='Pending').length;
   $('#me').innerHTML=`<div class="grid">`+card('Nilai portofolio saya',fmt(m.value),sg(m.profit),FX?'≈ '+idr(m.value*FX):'','main')+
    card('Total setoran',fmt(m.invested))+card('Total penarikan',fmt(m.withdrawn))+card('Profit / loss',fmt(m.profit),sg(m.profit),`ROI ${m.roi>=0?'+':''}${m.roi.toFixed(2)}%`)+
