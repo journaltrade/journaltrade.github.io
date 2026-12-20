@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
-<title>Jurnal Trading Konsorsium</title>
+<title>Jurnal Konsorsium</title>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#eef1f5;--sf:#fff;--sf2:#f6f8fb;--ink:#14213d;--mut:#6b778c;--ln:#dde3ec;--ac:#1f4fd8;--up:#0f9d6b;--dn:#d64550;--upbg:#dcf4ea;--dnbg:#fbe3e5}
@@ -41,6 +41,9 @@ svg text{fill:var(--mut);font-size:11px;font-family:inherit}
 .empty{padding:22px;text-align:center;color:var(--mut)}[hidden]{display:none!important}
 dialog{border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);max-width:420px;width:92%}dialog::backdrop{background:rgba(0,0,0,.45)}
 .toast{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%;text-align:center}.toast.show{opacity:1}
+.thumbs{display:flex;gap:4px;margin-top:4px}.thumbs img{width:40px;height:40px;object-fit:cover;border-radius:6px;border:1px solid var(--ln);cursor:pointer}
+.prev{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}.pv{position:relative}.pv img{width:54px;height:54px;object-fit:cover;border-radius:6px;border:1px solid var(--ln)}
+.pv button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:var(--dn);color:#fff;cursor:pointer;padding:0;line-height:1}
 @media(max-width:640px){.v{font-size:19px}input,select,textarea{font-size:16px;padding:10px}.btn{min-height:42px}.bar .btn{flex:1}h1{font-size:18px}}
 </style>
 </head>
@@ -53,7 +56,7 @@ dialog{border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:
 </header>
 <div class="banner" id="ban" hidden></div>
 <section class="grid" id="kpi"></section>
-<div class="card"><h2>NAV per unit (nilai 1 unit dana)</h2><div id="eq"></div></div>
+<div class="card"><h2>NAV per unit · kinerja trading (sebelum bagi hasil)</h2><div id="eq"></div></div>
 
 <div class="card" id="mdh"></div>
 <section id="me" hidden></section>
@@ -63,7 +66,9 @@ dialog{border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:
     <form class="card" id="fT"><h2>Catat transaksi trading</h2>
       <div class="row"><label>Tanggal<input type="date" id="tDate" required></label><label>Instrumen<input id="tSym" placeholder="XAUUSD" required></label></div>
       <div class="row"><label>PNL (USD)<input type="number" step="any" id="tPnl" required></label><label>Fee / swap<input type="number" step="any" id="tFee" value="0"></label></div>
-      <label>Catatan<input id="tNote"></label><button class="btn pri" style="width:100%">Simpan transaksi</button></form>
+      <label>Catatan<input id="tNote"></label>
+      <label>Gambar (maks. 4, dikompres otomatis)<input type="file" id="tImg" accept="image/*" multiple></label><div class="prev" id="tPrev"></div>
+      <button class="btn pri" style="width:100%" id="bT">Simpan transaksi</button></form>
     <form class="card" id="fC"><h2>Setoran / penarikan member</h2>
       <label>Member<select id="cMem" required></select></label>
       <div class="row"><label>Jenis<select id="cType"><option value="Deposit">Deposit</option><option value="Penarikan">Penarikan</option></select></label><label>Jumlah (USD)<input type="number" step="any" min="0" id="cAmt" required></label></div>
@@ -84,6 +89,8 @@ dialog{border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:
   <div class="s dn" id="err" style="min-height:18px"></div>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" type="button" id="bX">Batal</button><button class="btn pri">Masuk</button></div></form></dialog>
 <dialog id="dlgK"><h2 style="margin-top:0">Member dibuat</h2><p>Kode akses untuk <b id="kN"></b>:</p><p class="code v" id="kC"></p><p class="s">Catat dan kirim ke member. Kode juga selalu terlihat di tabel portofolio (khusus admin).</p><div style="text-align:right"><button class="btn pri" id="bK">Selesai</button></div></dialog>
+<dialog id="dlgI" style="max-width:96vw;padding:8px"><img id="big" alt="Lampiran" style="max-width:100%;max-height:78vh;display:block;margin:auto">
+  <div style="text-align:right;margin-top:8px"><a id="bigA" target="_blank" rel="noopener" class="s" style="margin-right:12px">Buka ukuran asli</a><button class="btn" id="bBig" type="button">Tutup</button></div></dialog>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -99,12 +106,12 @@ const today=()=>new Date().toISOString().slice(0,10);
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)}
 function status(c,m){$('#dot').className='dot '+c;$('#stat').textContent=m}
 async function parse(r){const t=await r.text();try{return JSON.parse(t)}catch(e){throw new Error('Respons bukan JSON. Pastikan deployment Apps Script berakses "Anyone" dan sudah di-deploy ulang (New version).')}}
-async function post(action,x={}){const r=await fetch(API,{method:'POST',body:JSON.stringify({auth:AUTH,action,...x})});const j=await parse(r);if(!j.ok)throw new Error(j.error);return j}
+async function post(action,x={}){let r;try{r=await fetch(API,{method:'POST',body:JSON.stringify({auth:AUTH,action,...x})})}catch(e){throw new Error('Gagal terhubung ke server. Periksa internet, lalu pastikan Apps Script sudah di-deploy (New version).')}const j=await parse(r);if(!j.ok)throw new Error(j.error);return j}
 async function load(){
   $('#ban').hidden=true;status('','Menghubungkan…');
   try{const r=await fetch(API+'?_='+Date.now(),{cache:'no-store'}),j=await parse(r);if(!j.ok)throw new Error(j.error);P=j;status('on','Terhubung ke Sheets')}
   catch(e){status('err','Gagal memuat');$('#ban').hidden=false;$('#ban').textContent='Gagal memuat data: '+e.message}
-  if(AUTH&&P){try{R=await post('whoami')}catch(e){AUTH='';store.set('tj_auth','');R={role:'none'}}}
+  if(AUTH&&P){try{R=await post('whoami')}catch(e){if(/salah/i.test(e.message)){AUTH='';store.set('tj_auth','');R={role:'none'}}else toast(e.message)}}
   render()
 }
 const refresh=load;
@@ -131,7 +138,7 @@ function render(){
   if(!P){return}
   const po=P.pool,ts=tstats(P.trades),navPct=(po.nav-1)*100;
   $('#kpi').innerHTML=card('Total dana konsorsium',fmt(po.value),'',FX?'≈ '+idr(po.value*FX):'Kurs belum tersedia','main')+
-    card('NAV per unit',po.nav.toFixed(4),sg(navPct),`${navPct>=0?'+':''}${navPct.toFixed(2)}% sejak awal`)+
+    card('NAV per unit',po.nav.toFixed(4),sg(navPct),`${navPct>=0?'+':''}${navPct.toFixed(2)}% sejak awal (kotor)`)+
     card('Total Net PNL',fmt(ts.tot),sg(ts.tot),`${ts.cnt} transaksi`)+
     card('Win rate',ts.wr.toFixed(1)+'%','',`Profit factor ${ts.pf===Infinity?'∞':ts.pf.toFixed(2)}`)+
     card('Max drawdown',fmt(-ts.dd),ts.dd?'dn':'','Dari puncak PNL kumulatif')+
@@ -144,13 +151,14 @@ function render(){
   $('#bLogin').textContent=R.role==='none'?'Masuk':'Keluar';
   $('#who').textContent=adm?'Mode admin':mem?'Portofolio: '+R.name:'Dana bersama · transparan untuk semua member';
   if(mem)renderMe();if(adm)renderAdmin();
+  if(adm&&R.capped>0){$('#ban').hidden=false;$('#ban').textContent='Peringatan: '+R.capped+' penarikan melebihi saldo pada tanggalnya (data berubah). Periksa riwayat setoran & penarikan.'}
   const T=[...P.trades].sort((a,b)=>b.date.localeCompare(a.date));
   $('#tTab').innerHTML=T.length?`<table><thead><tr><th>Tanggal<th>Instrumen<th class="n">PNL<th class="n">Fee<th class="n">Net PNL<th>Catatan${adm?'<th>':''}</tr></thead><tbody>`+T.map(t=>{const n=t.pnl-t.fee;
-    return `<tr><td>${t.date}<td><b>${esc(t.symbol)}</b><td class="n ${sg(t.pnl)}">${fmt(t.pnl)}<td class="n">${fmt(t.fee)}<td class="n ${sg(n)}"><b>${fmt(n)}</b><td>${esc(t.note)}${adm?`<td><button class="x" data-del="t:${t.id}" aria-label="Hapus">×</button>`:''}`}).join('')+'</tbody></table>':'<div class="empty">Belum ada transaksi.</div>'
+    return `<tr><td>${t.date}<td><b>${esc(t.symbol)}</b><td class="n ${sg(t.pnl)}">${fmt(t.pnl)}<td class="n">${fmt(t.fee)}<td class="n ${sg(n)}"><b>${fmt(n)}</b><td>${esc(t.note)}${thumbs(t)}${adm?`<td><button class="x" data-del="t:${t.id}" aria-label="Hapus">×</button>`:''}`}).join('')+'</tbody></table>':'<div class="empty">Belum ada transaksi.</div>'
 }
 function renderMdh(){const po=P.pool,pr=[...(P.periods||[])].reverse();
   $('#mdh').innerHTML=`<h2>Bagi hasil Mudharabah · nisbah ${Math.round((1-po.nisbahTrader)*100)} : ${Math.round(po.nisbahTrader*100)}</h2>
-  <div class="s" style="margin-bottom:10px">Depositor (shahibul maal) menyediakan modal dan menanggung kerugian; trader (mudharib) mengelola dana. Laba dibagi hanya dari keuntungan bersih <b>setelah modal pulih</b> (kerugian sebelumnya ditutup lebih dulu), dan dibukukan tiap akhir bulan serta saat ada setoran/penarikan. NAV dan saldo member sudah dihitung setelah bagian trader.</div>
+  <div class="s" style="margin-bottom:10px">Depositor (shahibul maal) menyediakan modal dan menanggung kerugian; trader (mudharib) mengelola dana. Laba dibagi hanya dari keuntungan bersih <b>setelah modal pulih</b> (kerugian sebelumnya ditutup lebih dulu), dan dibukukan tiap akhir bulan dan saat member menarik dana. Batas modal dihitung <b>per setoran</b>, jadi member yang masuk kemudian tidak membayar bagi hasil atas keuntungan sebelum ia masuk. Saldo member sudah dikurangi bagian trader (termasuk yang masih berjalan).</div>
   <div class="tw">${pr.length?`<table style="min-width:480px"><thead><tr><th>Tanggal<th>Dasar pembukuan<th class="n">Laba bersih<th class="n">Depositor ${Math.round((1-po.nisbahTrader)*100)}%<th class="n">Trader ${Math.round(po.nisbahTrader*100)}%</tr></thead><tbody>`+pr.map(x=>`<tr><td>${x.date}<td>${x.why}<td class="n">${fmt(x.profit)}<td class="n up">${fmt(x.depositor)}<td class="n">${fmt(x.trader)}`).join('')+'</tbody></table>':'<div class="empty">Belum ada laba yang dibukukan. Bagi hasil dibukukan saat NAV melewati puncak sebelumnya.</div>'}</div>`}
 function renderMe(){const m=R.me||{units:0,value:0,invested:0,withdrawn:0,profit:0,roi:0,share:0};
   $('#me').innerHTML=`<div class="grid">`+card('Nilai portofolio saya',fmt(m.value),sg(m.profit),FX?'≈ '+idr(m.value*FX):'','main')+
@@ -167,7 +175,21 @@ function renderAdmin(){const M=R.members||[],names={};M.forEach(m=>names[m.id]=m
 
 /* ---------- Events ---------- */
 async function act(action,x,ok){try{await post(action,x);toast(ok);await load();return true}catch(e){toast(e.message);return false}}
-$('#fT').onsubmit=async e=>{e.preventDefault();if(await act('add_trade',{trade:{date:$('#tDate').value,symbol:$('#tSym').value,pnl:+$('#tPnl').value,fee:+$('#tFee').value||0,note:$('#tNote').value}},'Transaksi disimpan')){$('#tPnl').value='';$('#tNote').value=''}};
+let PICK=[];
+const gImg=(id,w)=>'https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=w'+w;
+const thumbs=t=>t.images&&t.images.length?'<div class="thumbs">'+t.images.map(id=>`<img src="${esc(gImg(id,200))}" data-img="${esc(id)}" alt="Lampiran" loading="lazy">`).join('')+'</div>':'';
+function shrink(f,max,q){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',q))};im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('File bukan gambar yang valid'))};im.src=u})}
+function drawPick(){$('#tPrev').innerHTML=PICK.map((d,i)=>`<span class="pv"><img src="${d}" alt=""><button type="button" data-rm="${i}" aria-label="Hapus gambar">×</button></span>`).join('')}
+$('#tImg').onchange=async e=>{for(const f of e.target.files){if(PICK.length>=4){toast('Maksimal 4 gambar');break}try{PICK.push(await shrink(f,1280,.78))}catch(err){toast(err.message)}}e.target.value='';drawPick()};
+$('#tPrev').onclick=e=>{const i=e.target.dataset&&e.target.dataset.rm;if(i!==undefined){PICK.splice(+i,1);drawPick()}};
+document.addEventListener('click',e=>{const id=e.target.dataset&&e.target.dataset.img;if(!id)return;$('#big').src=gImg(id,1600);$('#bigA').href='https://drive.google.com/file/d/'+encodeURIComponent(id)+'/view';$('#dlgI').showModal()});
+$('#bBig').onclick=()=>$('#dlgI').close();
+$('#fT').onsubmit=async e=>{e.preventDefault();const b=$('#bT');b.disabled=true;
+  try{const ids=[];for(let i=0;i<PICK.length;i++){b.textContent='Mengunggah gambar '+(i+1)+'/'+PICK.length+'…';ids.push((await post('upload',{name:'trade_'+Date.now()+'_'+i+'.jpg',data:PICK[i].split(',')[1]})).id)}
+    b.textContent='Menyimpan…';await post('add_trade',{trade:{date:$('#tDate').value,symbol:$('#tSym').value,pnl:+$('#tPnl').value,fee:+$('#tFee').value||0,note:$('#tNote').value,images:ids}});
+    toast('Transaksi disimpan');$('#tPnl').value='';$('#tNote').value='';PICK=[];drawPick();await load()}
+  catch(err){toast(err.message)}
+  b.disabled=false;b.textContent='Simpan transaksi'};
 $('#fC').onsubmit=async e=>{e.preventDefault();if(await act('add_cash',{member:$('#cMem').value,type:$('#cType').value,amount:+$('#cAmt').value,date:$('#cDate').value,note:$('#cNote').value},'Tersimpan')){$('#cAmt').value='';$('#cNote').value=''}};
 $('#fM').onsubmit=async e=>{e.preventDefault();const n=$('#mName').value.trim();try{const j=await post('add_member',{name:n});$('#mName').value='';$('#kN').textContent=n;$('#kC').textContent=j.code;$('#dlgK').showModal();await load()}catch(err){toast(err.message)}};
 $('#bK').onclick=()=>$('#dlgK').close();
